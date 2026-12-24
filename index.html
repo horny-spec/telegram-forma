@@ -19,6 +19,7 @@
       margin-top: 14px;
       margin-bottom: 6px;
     }
+    .req { color: #dc3545; }
     input {
       width: 100%;
       padding: 12px;
@@ -32,7 +33,7 @@
     .suggestions {
       border: 1px solid #ccc;
       border-radius: 8px;
-      max-height: 160px;
+      max-height: 180px;
       overflow-y: auto;
       background: var(--tg-theme-bg-color, #ffffff);
       margin-top: 4px;
@@ -45,6 +46,13 @@
       font-size: 14px;
     }
     .suggestion-item:last-child { border-bottom: none; }
+    .map-status {
+      font-size: 13px;
+      margin-top: 5px;
+      font-weight: 600;
+    }
+    .status-ok { color: #28a745; }
+    .status-warn { color: #dc3545; }
     .toggle-group { display: flex; gap: 10px; }
     .toggle-btn {
       flex: 1;
@@ -78,17 +86,18 @@
 </head>
 <body>
 
-  <label>1. Ime i prezime</label>
+  <label>1. Ime i prezime <span class="req">*</span></label>
   <input type="text" id="name" placeholder="Unesite ime i prezime" required>
 
-  <label>2. Broj telefona</label>
-  <input type="tel" id="phone" placeholder="06X XXX XXXX" required>
+  <label>2. Broj telefona (Balkan format) <span class="req">*</span></label>
+  <input type="tel" id="phone" placeholder="Npr. 064 123 4567 ili +381 64 123 4567" required>
 
-  <label>3. Adresa (Grad, ulica, broj)</label>
-  <input type="text" id="address" placeholder="Npr. Beograd, Knez Mihailova 10" autocomplete="off" required>
+  <label>3. Adresa (izaberite sa liste) <span class="req">*</span></label>
+  <input type="text" id="address" placeholder="Kucajte grad i ulicu pa kliknite predlog..." autocomplete="off" required>
+  <div id="mapStatus" class="map-status status-warn">⚠️ Kucajte adresu i izaberite je iz padajuće liste</div>
   <div id="suggestions" class="suggestions"></div>
 
-  <label>4. Težina (kg)</label>
+  <label>4. Težina (kg) <span class="req">*</span></label>
   <input type="number" id="weight" placeholder="Unesite težinu u kg" required>
 
   <label>5. Stolica ili krevet</label>
@@ -103,6 +112,12 @@
     <button type="button" class="toggle-btn" onclick="selectOption('escort', 'Ne', this)">❌ Ne</button>
   </div>
 
+  <label>7. Cena (RSD / EUR) <span class="req">*</span></label>
+  <input type="text" id="price" placeholder="Npr. 4000 RSD ili 50 EUR" required>
+
+  <label>8. Delegiraj vozaču (opciono)</label>
+  <input type="text" id="assigned_to" placeholder="Npr. Marko ili ostavi prazno za sve">
+
   <button class="submit-btn" onclick="sendData()">📤 Pošalji u grupu</button>
 
   <script>
@@ -112,24 +127,34 @@
     const state = { transport: 'Stolica', escort: 'Da', lat: null, lon: null };
     const addressInput = document.getElementById('address');
     const suggestionsBox = document.getElementById('suggestions');
+    const mapStatus = document.getElementById('mapStatus');
     let searchTimeout;
 
     addressInput.addEventListener('input', function() {
+      // Čim korisnik izmeni tekst, poništava se potvrda dok ponovo ne klikne predlog
       state.lat = null;
       state.lon = null;
+      mapStatus.textContent = "⚠️ Izaberite tačnu adresu iz ponuđene liste";
+      mapStatus.className = "map-status status-warn";
+
       clearTimeout(searchTimeout);
       const query = this.value.trim();
-      if (query.length < 4) {
+      if (query.length < 3) {
         suggestionsBox.style.display = 'none';
         return;
       }
+
       searchTimeout = setTimeout(() => {
-        fetch(`https://openstreetmap.org{encodeURIComponent(query)}`)
+        // Pretraga za Srbiju, BiH, Hrvatsku, Crnu Goru i Severnu Makedoniju
+        const baseUrl = "https://" + "nominatim.openstreetmap.org" + "/search";
+        const apiUrl = `${baseUrl}?format=json&countrycodes=rs,ba,hr,me,mk&limit=6&q=${encodeURIComponent(query)}`;
+        fetch(apiUrl)
           .then(res => res.json())
           .then(results => {
             suggestionsBox.innerHTML = '';
             if (!results.length) {
               suggestionsBox.style.display = 'none';
+              mapStatus.textContent = "❌ Adresa nije pronađena na mapi, proverite unos";
               return;
             }
             results.forEach(item => {
@@ -141,10 +166,15 @@
                 state.lat = parseFloat(item.lat);
                 state.lon = parseFloat(item.lon);
                 suggestionsBox.style.display = 'none';
+                mapStatus.textContent = "✅ Lokacija potvrđena na mapi";
+                mapStatus.className = "map-status status-ok";
               };
               suggestionsBox.appendChild(div);
             });
             suggestionsBox.style.display = 'block';
+          })
+          .catch(() => {
+            mapStatus.textContent = "⚠️ Greška pri učitavanju mape, pokušajte ponovo";
           });
       }, 400);
     });
@@ -155,22 +185,49 @@
       btn.classList.add('active');
     }
 
-    function sendData() {
-      const payload = {
-        name: document.getElementById('name').value.trim(),
-        phone: document.getElementById('phone').value.trim(),
-        address: addressInput.value.trim(),
-        lat: state.lat,
-        lon: state.lon,
-        weight: document.getElementById('weight').value.trim(),
-        transport: state.transport,
-        escort: state.escort
-      };
+    function isValidBalkanPhone(phoneStr) {
+      // Uklanja razmake, crtice i kose crte radi provere
+      const cleaned = phoneStr.replace(/[\s\-\/()]/g, '');
+      // Dozvoljava +381, +387, +385, +382, +389, 0038x ili lokalni početak sa 06x / 01x / 02x / 03x
+      const balkanRegex = /^(\+38[12579]|0038[12579]|0)[1-9][0-9]{6,9}$/;
+      return balkanRegex.test(cleaned);
+    }
 
-      if (!payload.name || !payload.phone || !payload.address || !payload.weight) {
-        alert("Molimo popunite sva obavezna polja!");
+    function sendData() {
+      const nameVal = document.getElementById('name').value.trim();
+      const phoneVal = document.getElementById('phone').value.trim();
+      const addressVal = addressInput.value.trim();
+      const weightVal = document.getElementById('weight').value.trim();
+      const priceVal = document.getElementById('price').value.trim();
+      const assignedVal = document.getElementById('assigned_to').value.trim();
+
+      if (!nameVal || !phoneVal || !addressVal || !weightVal || !priceVal) {
+        alert("⛔ Molimo popunite sva obavezna polja označena zvezdicom (*)!");
         return;
       }
+
+      if (!isValidBalkanPhone(phoneVal)) {
+        alert("⛔ Neispravan broj telefona! Unesite validan broj (npr. 064 123 4567 ili +381 64 123 4567).");
+        return;
+      }
+
+      if (state.lat === null || state.lon === null) {
+        alert("⛔ Adresa nije potvrđena na mapi! Kucajte adresu i kliknite na jedan od ponuđenih predloga iz liste.");
+        return;
+      }
+
+      const payload = {
+        name: nameVal,
+        phone: phoneVal,
+        address: addressVal,
+        lat: state.lat,
+        lon: state.lon,
+        weight: weightVal,
+        transport: state.transport,
+        escort: state.escort,
+        price: priceVal,
+        assigned_to: assignedVal ? assignedVal : "Svi (slobodna vožnja)"
+      };
 
       tg.sendData(JSON.stringify(payload));
     }
