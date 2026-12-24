@@ -6,82 +6,20 @@
   <title>Novi Unos - Sanitet</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--tg-theme-bg-color, #ffffff);
-      color: var(--tg-theme-text-color, #000000);
-      padding: 16px;
-      margin: 0;
-    }
-    label {
-      display: block;
-      font-weight: 600;
-      margin-top: 14px;
-      margin-bottom: 6px;
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--tg-theme-bg-color, #ffffff); color: var(--tg-theme-text-color, #000000); padding: 16px; margin: 0; }
+    label { display: block; font-weight: 600; margin-top: 14px; margin-bottom: 6px; }
     .req { color: #dc3545; }
-    input {
-      width: 100%;
-      padding: 12px;
-      font-size: 16px;
-      border-radius: 8px;
-      border: 1px solid #ccc;
-      box-sizing: border-box;
-      background: var(--tg-theme-secondary-bg-color, #f4f4f5);
-      color: var(--tg-theme-text-color, #000000);
-    }
-    .suggestions {
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      max-height: 180px;
-      overflow-y: auto;
-      background: var(--tg-theme-bg-color, #ffffff);
-      margin-top: 4px;
-      display: none;
-    }
-    .suggestion-item {
-      padding: 10px 12px;
-      border-bottom: 1px solid #eee;
-      cursor: pointer;
-      font-size: 14px;
-    }
+    input { width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; background: var(--tg-theme-secondary-bg-color, #f4f4f5); color: var(--tg-theme-text-color, #000000); }
+    .suggestions { border: 1px solid #ccc; border-radius: 8px; max-height: 180px; overflow-y: auto; background: var(--tg-theme-bg-color, #ffffff); margin-top: 4px; display: none; }
+    .suggestion-item { padding: 10px 12px; border-bottom: 1px solid #eee; cursor: pointer; font-size: 14px; }
     .suggestion-item:last-child { border-bottom: none; }
-    .map-status {
-      font-size: 13px;
-      margin-top: 5px;
-      font-weight: 600;
-    }
+    .map-status { font-size: 13px; margin-top: 5px; font-weight: 600; }
     .status-ok { color: #28a745; }
     .status-warn { color: #dc3545; }
     .toggle-group { display: flex; gap: 10px; }
-    .toggle-btn {
-      flex: 1;
-      padding: 14px;
-      font-size: 16px;
-      font-weight: 600;
-      border: 2px solid #ccc;
-      border-radius: 10px;
-      background: transparent;
-      color: var(--tg-theme-text-color, #000000);
-      cursor: pointer;
-    }
-    .toggle-btn.active {
-      background-color: #2481cc;
-      color: #ffffff;
-      border-color: #2481cc;
-    }
-    .submit-btn {
-      width: 100%;
-      padding: 16px;
-      margin-top: 24px;
-      font-size: 18px;
-      font-weight: bold;
-      background-color: #28a745;
-      color: white;
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-    }
+    .toggle-btn { flex: 1; padding: 14px; font-size: 16px; font-weight: 600; border: 2px solid #ccc; border-radius: 10px; background: transparent; color: var(--tg-theme-text-color, #000000); cursor: pointer; }
+    .toggle-btn.active { background-color: #2481cc; color: #ffffff; border-color: #2481cc; }
+    .submit-btn { width: 100%; padding: 16px; margin-top: 24px; font-size: 18px; font-weight: bold; background-color: #28a745; color: white; border: none; border-radius: 10px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -93,7 +31,7 @@
   <input type="tel" id="phone" placeholder="Npr. 064 123 4567 ili +381 64 123 4567" required>
 
   <label>3. Adresa (izaberite sa liste) <span class="req">*</span></label>
-  <input type="text" id="address" placeholder="Kucajte grad i ulicu pa kliknite predlog..." autocomplete="off" required>
+  <input type="text" id="address" placeholder="Ulica, broj, grad..." autocomplete="off" required>
   <div id="mapStatus" class="map-status status-warn">⚠️ Kucajte adresu i izaberite je iz padajuće liste</div>
   <div id="suggestions" class="suggestions"></div>
 
@@ -129,55 +67,105 @@
     const suggestionsBox = document.getElementById('suggestions');
     const mapStatus = document.getElementById('mapStatus');
     let searchTimeout;
+    let searchId = 0;
+
+    // Okviri pretrage: minLon,minLat,maxLon,maxLat
+    const BBOX_BEOGRAD = '19.95,44.35,21.05,45.15';
+    const BBOX_SRBIJA = '18.81,42.23,23.01,46.20';
+
+    // Ćirilica -> latinica za prikaz
+    const CIR = 'абвгдђежзијклљмнњопрстћуфхцчџш';
+    const LAT = ['a','b','v','g','d','đ','e','ž','z','i','j','k','l','lj','m','n','nj','o','p','r','s','t','ć','u','f','h','c','č','dž','š'];
+    function latinica(text) {
+      return text.replace(/[\u0400-\u04FF]/g, ch => {
+        const i = CIR.indexOf(ch.toLowerCase());
+        if (i < 0) return ch;
+        const l = LAT[i];
+        return ch === ch.toLowerCase() ? l : l[0].toUpperCase() + l.slice(1);
+      });
+    }
+
+    async function photon(query, bbox) {
+      const params = new URLSearchParams({
+        q: query, limit: 10, bbox: bbox, lang: 'default',
+        lat: 44.8125, lon: 20.4612   // centar Beograda
+      });
+      const res = await fetch(`https://photon.komoot.io/api/?${params}`);
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      return data.features.filter(f => f.properties.countrycode === 'RS');
+    }
+
+    function napraviNaziv(p) {
+      const ulica = [p.street, p.housenumber].filter(Boolean).join(' ');
+      const delovi = [p.name, ulica, p.district, p.city || p.county].filter(Boolean);
+      return latinica([...new Set(delovi)].join(', '));
+    }
+
+    async function pretrazi(query) {
+      const id = ++searchId;
+      try {
+        // Prvo Beograd sa okolinom, zatim cela Srbija
+        const [bg, srbija] = await Promise.all([
+          photon(query, BBOX_BEOGRAD),
+          photon(query, BBOX_SRBIJA)
+        ]);
+        if (id !== searchId) return; // stigao je zastareo odgovor
+
+        const vidjeno = new Set();
+        const rezultati = [...bg.slice(0, 6), ...srbija].filter(f => {
+          const naziv = napraviNaziv(f.properties);
+          if (vidjeno.has(naziv)) return false;
+          vidjeno.add(naziv);
+          return true;
+        }).slice(0, 10);
+
+        suggestionsBox.innerHTML = '';
+        if (!rezultati.length) {
+          suggestionsBox.style.display = 'none';
+          mapStatus.textContent = "❌ Adresa nije pronađena na mapi, proverite unos";
+          return;
+        }
+
+        rezultati.forEach(f => {
+          const naziv = napraviNaziv(f.properties);
+          const div = document.createElement('div');
+          div.className = 'suggestion-item';
+          div.textContent = naziv;
+          div.onclick = () => {
+            searchId++;
+            addressInput.value = naziv;
+            const [lon, lat] = f.geometry.coordinates;
+            state.lat = lat;
+            state.lon = lon;
+            suggestionsBox.style.display = 'none';
+            mapStatus.textContent = "✅ Lokacija potvrđena na mapi";
+            mapStatus.className = "map-status status-ok";
+          };
+          suggestionsBox.appendChild(div);
+        });
+        suggestionsBox.style.display = 'block';
+      } catch (e) {
+        if (id === searchId) mapStatus.textContent = "⚠️ Greška pri učitavanju mape, pokušajte ponovo";
+      }
+    }
 
     addressInput.addEventListener('input', function() {
-      // Čim korisnik izmeni tekst, poništava se potvrda dok ponovo ne klikne predlog
+      // Svaka izmena teksta poništava potvrdu lokacije
       state.lat = null;
       state.lon = null;
       mapStatus.textContent = "⚠️ Izaberite tačnu adresu iz ponuđene liste";
       mapStatus.className = "map-status status-warn";
 
       clearTimeout(searchTimeout);
+      searchId++;
       const query = this.value.trim();
       if (query.length < 3) {
         suggestionsBox.style.display = 'none';
         return;
       }
-
-      searchTimeout = setTimeout(() => {
-        // Pretraga za Srbiju, BiH, Hrvatsku, Crnu Goru i Severnu Makedoniju
-        const baseUrl = "https://" + "nominatim.openstreetmap.org" + "/search";
-        const apiUrl = `${baseUrl}?format=json&countrycodes=rs,ba,hr,me,mk&limit=6&q=${encodeURIComponent(query)}`;
-        fetch(apiUrl)
-          .then(res => res.json())
-          .then(results => {
-            suggestionsBox.innerHTML = '';
-            if (!results.length) {
-              suggestionsBox.style.display = 'none';
-              mapStatus.textContent = "❌ Adresa nije pronađena na mapi, proverite unos";
-              return;
-            }
-            results.forEach(item => {
-              const div = document.createElement('div');
-              div.className = 'suggestion-item';
-              div.textContent = item.display_name;
-              div.onclick = () => {
-                addressInput.value = item.display_name.split(',').slice(0, 3).join(',');
-                state.lat = parseFloat(item.lat);
-                state.lon = parseFloat(item.lon);
-                suggestionsBox.style.display = 'none';
-                mapStatus.textContent = "✅ Lokacija potvrđena na mapi";
-                mapStatus.className = "map-status status-ok";
-              };
-              suggestionsBox.appendChild(div);
-            });
-            suggestionsBox.style.display = 'block';
-          })
-          .catch(() => {
-            mapStatus.textContent = "⚠️ Greška pri učitavanju mape, pokušajte ponovo";
-          });
-      }, 400);
-       });
+      searchTimeout = setTimeout(() => pretrazi(query), 400);
+    });
 
     function selectOption(key, value, btn) {
       state[key] = value;
