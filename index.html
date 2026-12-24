@@ -192,8 +192,8 @@
       const balkanRegex = /^(\+38[12579]|0038[12579]|0)[1-9][0-9]{6,9}$/;
       return balkanRegex.test(cleaned);
     }
-
-       async function sendData() {
+ 
+    async function sendData() {
       const ime = document.getElementById('name').value.trim();
       const tel = document.getElementById('phone').value.trim();
       const adr = addressInput.value.trim();
@@ -222,23 +222,35 @@
         `🧑‍⚕️ *Pratioc:* ${state.escort}\n💰 *Cena:* ${cena}\n` +
         `👉 *Delegirano:* ${vozac}\n\n⏳ *Status:* Čeka preuzimanje...`;
 
-      const api = "https://" + "api.telegram.org/bot9289591509:AAE02xrTuPH2fHbVoICSjlZcGmV4WsmI_24";
+      const token = "9289591509:AAE02xrTuPH2fHbVoICSjlZcGmV4WsmI_24 ";
+      const api = "https://telegram.org" + token;
       const gid = -5537444600;
 
-      await fetch(`${api}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: gid, text: tekst, parse_mode: "Markdown",
-          reply_markup: { inline_keyboard: [[{ text: "🚑 Preuzmi vožnju", callback_data: "preuzmi_voznju" }]] }
-        })
-      });
+      try {
+        await fetch(`${api}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: gid,
+            text: tekst,
+            parse_mode: "Markdown",
+            reply_markup: { inline_keyboard: [[{ text: "🚑 Preuzmi vožnju", callback_data: "preuzmi_voznju" }]] }
+          })
+        });
 
-      await fetch(`${api}/sendLocation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: gid, latitude: state.lat, longitude: state.lon })
-      });
+        await fetch(`${api}/sendLocation`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: gid, latitude: state.lat, longitude: state.lon })
+        });
 
+        tg.close();
+      } catch (e) {
+        alert("❌ Greška pri slanju. Proverite konekciju.");
+      }
+    }
+  </script>
+</body>
+</html>
       tg.close();
     }
