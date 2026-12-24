@@ -177,7 +177,7 @@
             mapStatus.textContent = "⚠️ Greška pri učitavanju mape, pokušajte ponovo";
           });
       }, 400);
-    });
+       });
 
     function selectOption(key, value, btn) {
       state[key] = value;
@@ -186,13 +186,11 @@
     }
 
     function isValidBalkanPhone(phoneStr) {
-      // Uklanja razmake, crtice i kose crte radi provere
       const cleaned = phoneStr.replace(/[\s\-\/()]/g, '');
-      // Dozvoljava +381, +387, +385, +382, +389, 0038x ili lokalni početak sa 06x / 01x / 02x / 03x
       const balkanRegex = /^(\+38[12579]|0038[12579]|0)[1-9][0-9]{6,9}$/;
       return balkanRegex.test(cleaned);
     }
- 
+
     async function sendData() {
       const ime = document.getElementById('name').value.trim();
       const tel = document.getElementById('phone').value.trim();
@@ -222,8 +220,8 @@
         `🧑‍⚕️ *Pratioc:* ${state.escort}\n💰 *Cena:* ${cena}\n` +
         `👉 *Delegirano:* ${vozac}\n\n⏳ *Status:* Čeka preuzimanje...`;
 
-      const token = "9289591509:AAE02xrTuPH2fHbVoICSjlZcGmV4WsmI_24 ";
-      const api = "https://telegram.org" + token;
+      const token = "9289591509:AAE02xrTuPH2fHbVoICSjlZcGmV4WsmI_24";
+      const api = "https://" + "api.telegram.org/bot" + token;
       const gid = -5537444600;
 
       try {
@@ -252,5 +250,3 @@
   </script>
 </body>
 </html>
-      tg.close();
-    }
