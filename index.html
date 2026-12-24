@@ -193,44 +193,52 @@
       return balkanRegex.test(cleaned);
     }
 
-    function sendData() {
-      const nameVal = document.getElementById('name').value.trim();
-      const phoneVal = document.getElementById('phone').value.trim();
-      const addressVal = addressInput.value.trim();
-      const weightVal = document.getElementById('weight').value.trim();
-      const priceVal = document.getElementById('price').value.trim();
-      const assignedVal = document.getElementById('assigned_to').value.trim();
+       async function sendData() {
+      const ime = document.getElementById('name').value.trim();
+      const tel = document.getElementById('phone').value.trim();
+      const adr = addressInput.value.trim();
+      const tez = document.getElementById('weight').value.trim();
+      const cena = document.getElementById('price').value.trim();
+      const vozac = document.getElementById('assigned_to').value.trim() || "Svi (slobodna vožnja)";
 
-      if (!nameVal || !phoneVal || !addressVal || !weightVal || !priceVal) {
-        alert("⛔ Molimo popunite sva obavezna polja označena zvezdicom (*)!");
+      if (!ime || !tel || !adr || !tez || !cena) {
+        alert("⛔ Popunite sva obavezna polja (*)!");
         return;
       }
-
-      if (!isValidBalkanPhone(phoneVal)) {
-        alert("⛔ Neispravan broj telefona! Unesite validan broj (npr. 064 123 4567 ili +381 64 123 4567).");
+      if (!isValidBalkanPhone(tel)) {
+        alert("⛔ Neispravan format telefona!");
         return;
       }
-
       if (state.lat === null || state.lon === null) {
-        alert("⛔ Adresa nije potvrđena na mapi! Kucajte adresu i kliknite na jedan od ponuđenih predloga iz liste.");
+        alert("⛔ Izaberite adresu iz padajuće liste!");
         return;
       }
 
-      const payload = {
-        name: nameVal,
-        phone: phoneVal,
-        address: addressVal,
-        lat: state.lat,
-        lon: state.lon,
-        weight: weightVal,
-        transport: state.transport,
-        escort: state.escort,
-        price: priceVal,
-        assigned_to: assignedVal ? assignedVal : "Svi (slobodna vožnja)"
-      };
+      const poslao = tg.initDataUnsafe?.user?.first_name || "Dispečer";
+      const tekst =
+        `🚨 *NOVI UNOS* (poslao: ${poslao})\n\n` +
+        `👤 *Ime:* ${ime}\n📞 *Telefon:* ${tel}\n📍 *Adresa:* ${adr}\n` +
+        `⚖️ *Težina:* ${tez} kg\n🛏️ *Prevoz:* ${state.transport}\n` +
+        `🧑‍⚕️ *Pratioc:* ${state.escort}\n💰 *Cena:* ${cena}\n` +
+        `👉 *Delegirano:* ${vozac}\n\n⏳ *Status:* Čeka preuzimanje...`;
 
-      tg.sendData(JSON.stringify(payload));
+      const api = "https://" + "api.telegram.org/bot9289591509:AAE02xrTuPH2fHbVoICSjlZcGmV4WsmI_24";
+      const gid = -5537444600;
+
+      await fetch(`${api}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: gid, text: tekst, parse_mode: "Markdown",
+          reply_markup: { inline_keyboard: [[{ text: "🚑 Preuzmi vožnju", callback_data: "preuzmi_voznju" }]] }
+        })
+      });
+
+      await fetch(`${api}/sendLocation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: gid, latitude: state.lat, longitude: state.lon })
+      });
+
+      tg.close();
     }
-  </script>
-</body>
-</html>
