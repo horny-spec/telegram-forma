@@ -35,6 +35,9 @@
   <div id="mapStatus" class="map-status status-warn">⚠️ Kucajte adresu i izaberite je iz padajuće liste</div>
   <div id="suggestions" class="suggestions"></div>
 
+  <label>Kućni broj (i sprat/stan)</label>
+  <input type="text" id="houseNo" placeholder="Npr. 12a ili 12a, 3. sprat, stan 7" autocomplete="off">
+
   <label>4. Težina (kg) <span class="req">*</span></label>
   <input type="number" id="weight" placeholder="Unesite težinu u kg" required>
 
@@ -96,8 +99,8 @@
       return data.features.filter(f => f.properties.countrycode === 'RS');
     }
 
-    function napraviNaziv(p) {
-      const ulica = [p.street, p.housenumber].filter(Boolean).join(' ');
+    function napraviNaziv(p, saBrojem = true) {
+      const ulica = [p.street, saBrojem ? p.housenumber : null].filter(Boolean).join(' ');
       const delovi = [p.name, ulica, p.district, p.city || p.county].filter(Boolean);
       return latinica([...new Set(delovi)].join(', '));
     }
@@ -134,7 +137,11 @@
           div.textContent = naziv;
           div.onclick = () => {
             searchId++;
-            addressInput.value = naziv;
+            const p = f.properties;
+            addressInput.value = napraviNaziv(p, false);
+            state.ulica = latinica(p.street || p.name || '');
+            state.grad = latinica(p.city || p.county || '');
+            if (p.housenumber) document.getElementById('houseNo').value = p.housenumber;
             const [lon, lat] = f.geometry.coordinates;
             state.lat = lat;
             state.lon = lon;
@@ -167,6 +174,20 @@
       searchTimeout = setTimeout(() => pretrazi(query), 400);
     });
 
+    // Ako mapa ima taj kućni broj, koristi njegovu tačnu lokaciju
+    async function nadjiBroj(broj) {
+      try {
+        const lista = await photon(`${state.ulica} ${broj} ${state.grad}`, BBOX_SRBIJA);
+        const pogodak = lista.find(f => {
+          const p = f.properties;
+          return (p.housenumber || '').toLowerCase() === broj.toLowerCase()
+            && latinica(p.street || '') === state.ulica
+            && latinica(p.city || p.county || '') === state.grad;
+        });
+        if (pogodak) [state.lon, state.lat] = pogodak.geometry.coordinates;
+      } catch (e) { /* ostaje lokacija ulice */ }
+    }
+
     function selectOption(key, value, btn) {
       state[key] = value;
       btn.parentElement.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
@@ -182,7 +203,7 @@
     async function sendData() {
       const ime = document.getElementById('name').value.trim();
       const tel = document.getElementById('phone').value.trim();
-      const adr = addressInput.value.trim();
+      let adr = addressInput.value.trim();
       const tez = document.getElementById('weight').value.trim();
       const cena = document.getElementById('price').value.trim();
       const vozac = document.getElementById('assigned_to').value.trim() || "Svi (slobodna vožnja)";
@@ -198,6 +219,15 @@
       if (state.lat === null || state.lon === null) {
         alert("⛔ Izaberite adresu iz padajuće liste!");
         return;
+      }
+
+      const unosBroja = document.getElementById('houseNo').value.trim();
+      if (unosBroja) {
+        await nadjiBroj(unosBroja.split(/[ ,]/)[0]);
+        const delovi = adr.split(', ');
+        const i = Math.max(delovi.indexOf(state.ulica), 0);
+        delovi[i] += ' ' + unosBroja;
+        adr = delovi.join(', ');
       }
 
       const poslao = tg.initDataUnsafe?.user?.first_name || "Dispečer";
