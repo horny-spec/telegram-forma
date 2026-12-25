@@ -224,10 +224,15 @@
         return;
       }
 
+      // 064... -> +38164..., 00381... -> +381...
+      const broj = tel.replace(/[\s\-\/()]/g, '').replace(/^00/, '+').replace(/^0/, '+381');
+      const mapa = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' +
+        encodeURIComponent(adr + ', Srbija').replace(/\(/g, '%28').replace(/\)/g, '%29');
+
       const poslao = tg.initDataUnsafe?.user?.first_name || "Dispečer";
       const tekst =
         `🚨 *NOVI UNOS* (poslao: ${poslao})\n\n` +
-        `👤 *Ime:* ${ime || "-"}\n📞 *Telefon:* ${tel}\n📍 *Adresa:* ${adr}\n` +
+        `👤 *Ime:* ${ime || "-"}\n📞 *Telefon:* ${broj}\n📍 *Adresa:* ${adr}\n🗺️ [Otvori u Google mapama](${mapa})\n` +
         `⚖️ *Težina:* ${tez ? tez + " kg" : "-"}\n🛏️ *Prevoz:* ${state.transport}\n` +
         `🧑‍⚕️ *Pratioc:* ${state.escort}\n💰 *Cena:* ${cena ? cena + " RSD" : "-"}\n` +
         `👉 *Delegirano:* ${vozac}\n\n⏳ *Status:* Čeka preuzimanje...`;
