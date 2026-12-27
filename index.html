@@ -62,7 +62,7 @@
     const tg = window.Telegram.WebApp;
     tg.expand();
 
-    const state = { transport: 'Stolica', escort: 'Da', lat: null, lon: null };
+    const state = { transport: 'Stolica', escort: 'Da', lat: null, lon: null, tacno: false };
     const addressInput = document.getElementById('address');
     const suggestionsBox = document.getElementById('suggestions');
     const mapStatus = document.getElementById('mapStatus');
@@ -115,7 +115,7 @@
     // Naziv koji uvek zadržava broj koji je korisnik ukucao
     function nazivSaBrojem(p, broj) {
       if (!broj || imaBroj(p, broj)) return napraviNaziv(p);
-      const delovi = napraviNaziv(p, false).split(', ');
+      const delovi = napraviNaziv(p).split(', ');
       const ulica = latinica(p.street || p.name || '');
       const i = Math.max(delovi.indexOf(ulica), 0);
       if (!delovi[i].split(' ').includes(broj)) delovi[i] += ' ' + broj;
@@ -162,6 +162,7 @@
             const [lon, lat] = f.geometry.coordinates;
             state.lat = lat;
             state.lon = lon;
+            state.tacno = false;
             suggestionsBox.style.display = 'none';
             mapStatus.textContent = "✅ Lokacija potvrđena na mapi";
             mapStatus.className = "map-status status-ok";
@@ -203,7 +204,7 @@
       return balkanRegex.test(cleaned);
     }
 
-   async function sendData() {
+    async function sendData() {
       const polje = id => document.getElementById(id).value.trim();
       const tel = polje('phone');
       const adr = addressInput.value.trim();
@@ -224,7 +225,8 @@
           body: JSON.stringify({
             initData: tg.initData, ime: polje('name'), telefon: broj, adresa: adr,
             tezina: polje('weight'), cena: polje('price'), vozac: polje('assigned_to'),
-            prevoz: state.transport, pratioc: state.escort, lat: state.lat, lon: state.lon
+            prevoz: state.transport, pratioc: state.escort,
+            lat: state.lat, lon: state.lon, tacno: state.tacno
           })
         });
         const r = await res.json();
@@ -236,5 +238,6 @@
       }
     }
   </script>
+  <script src="rgz.js"></script>
 </body>
 </html>
